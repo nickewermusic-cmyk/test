@@ -2,9 +2,11 @@ import { readSpreadsheet } from './readers.js';
 import { detectSource, parseSource, OTA_ORDER, OTA_LABEL, g2RowsFromPaste } from './sources.js';
 import { compare } from './compare.js';
 import { buildPrint } from './render.js';
+import { loadList, addName, removeEntry, matchName, scan } from './blacklist.js';
 
 const $ = s => document.querySelector(s);
 const state = { files: [] }; // {name, rows, source, auto}
+const bl = { entries: [], removed: [], loaded: false, error: '' };
 
 const drop = $('#drop'), input = $('#file');
 drop.addEventListener('click', () => input.click());
@@ -90,6 +92,106 @@ function collect() {
 }
 
 const escH = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// ---- Black list ----
+const fmtTs = ts => new Date(ts).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' });
+const blMsg = (t, cls = '') => { const m = $('#blmsg'); m.textContent = t; m.className = 'blmsg ' + cls; };
+$('#blbtn').addEventListener('click', () => {
+  const sec = $('#bl'), open = sec.hidden;
+  sec.hidden = !open; $('#blbtn').setAttribute('aria-expanded', String(open));
+  if (open) $('#blname').focus();
+});
+$('#blsearch').addEventListener('input', renderBL);
+
+function renderBL() {
+  $('#blcount').textContent = bl.loaded ? bl.entries.length : (bl.error ? '!' : '…');
+  const q = $('#blsearch').value.trim();
+  const qn = q.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  let rows = bl.entries.map(e => ({ e, m: null }));
+  if (q) {
+    rows = rows.map(r => ({ e: r.e, m: matchName(r.e.name, q), sub: r.e.name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').includes(qn) }))
+      .filter(r => r.m || r.sub);
+  }
+  rows.sort((a, b) => (b.m ? b.m.score : 0) - (a.m ? a.m.score : 0) || a.e.name.localeCompare(b.e.name, 'es'));
+  const ul = $('#bllist');
+  if (!bl.loaded) ul.innerHTML = `<li class="empty">${bl.error ? escH(bl.error) : 'Cargando…'}</li>`;
+  else if (!rows.length) ul.innerHTML = `<li class="empty">${q ? 'Nadie de la lista se parece a ese nombre.' : 'La lista está vacía.'}</li>`;
+  else ul.innerHTML = rows.map(r => `<li><b>${escH(r.e.name)}</b>${r.m && r.m.level !== 'exacta' ? `<span class="lv">${r.m.level}</span>` : ''}<small>agregado ${fmtTs(r.e.added)}</small><button data-id="${escH(r.e.id)}">Quitar</button></li>`).join('');
+  ul.querySelectorAll('button[data-id]').forEach(b => b.addEventListener('click', () => removeBL(b.dataset.id)));
+  const h = $('#blhist');
+  h.hidden = !bl.removed.length;
+  $('#blremoved').innerHTML = bl.removed.slice().reverse().map(e => `<li>${escH(e.name)}<small>agregado ${fmtTs(e.added)} · sacado ${fmtTs(e.removedAt)}</small></li>`).join('');
+}
+
+async function refreshBL() {
+  try { Object.assign(bl, await loadList(), { loaded: true, error: '' }); }
+  catch (err) { bl.error = 'No se pudo cargar la black list (' + err.message + ').'; }
+  renderBL();
+  if (state.files.length) run();
+}
+
+$('#bladd').addEventListener('submit', async e => {
+  e.preventDefault();
+  const inp = $('#blname'), name = inp.value.replace(/\s+/g, ' ').trim();
+  if (name.split(' ').length < 2) { blMsg('Escribí nombre y apellido.', 'err'); return; }
+  const same = bl.entries.map(x => ({ x, m: matchName(x.name, name) })).filter(r => r.m && (r.m.level === 'exacta' || r.m.level === 'probable'));
+  if (same.length && !confirm(`Ya hay alguien parecido en la lista: ${same.map(r => r.x.name).join(', ')}.\n¿Agregar "${name}" igual?`)) return;
+  const btn = e.submitter || $('#bladd button'); btn.disabled = true;
+  try {
+    const entry = await addName(name);
+    bl.entries.push(entry); inp.value = '';
+    blMsg(`"${entry.name}" agregado a la black list.`, 'ok');
+    renderBL(); if (state.files.length) run();
+  } catch (err) { blMsg(err.message, 'err'); }
+  btn.disabled = false;
+});
+
+async function removeBL(id) {
+  const e = bl.entries.find(x => x.id === id);
+  if (!e || !confirm(`¿Sacar a "${e.name}" de la black list?\nDejará de avisarse si vuelve a reservar.`)) return;
+  try {
+    const r = await removeEntry(id);
+    bl.entries = bl.entries.filter(x => x.id !== id);
+    bl.removed.push({ ...e, removedAt: r.removedAt || Date.now() });
+    blMsg(`"${e.name}" sacado de la black list.`, 'ok');
+    renderBL(); if (state.files.length) run();
+  } catch (err) { blMsg(err.message, 'err'); }
+}
+
+// todas las reservas cargadas (también las de fuera de fecha: así se cancelan a tiempo)
+function allBookings(sources) {
+  const out = [], seen = new Set();
+  const push = b => { const k = b.ota + '|' + b.id + '|' + b.name; if (seen.has(k)) return; seen.add(k); out.push(b); };
+  for (const id of OTA_ORDER) {
+    if (id === 'pms' || !sources[id]) continue;
+    for (const r of sources[id]) push({ ota: id, id: r.id, name: r.cleanName || r.name, alt: r.bookedBy && r.bookedBy !== r.name ? r.bookedBy : '', arrival: r.arrival, departure: r.departure, status: r.status });
+  }
+  if (sources.pms) for (const it of sources.pms.items) {
+    if (!it.titular) continue;
+    push({ ota: 'pms', id: it.loc, name: it.titular, alt: '', arrival: it.arrival, departure: it.departure, status: /cancel|anul/i.test(it.status) ? 'cancelled' : 'confirmed', pmsStatus: it.status, bono: it.bono });
+  }
+  return out;
+}
+
+function renderAlert(sources) {
+  const box = $('#blalert');
+  if (!bl.loaded) {
+    box.hidden = !bl.error; box.className = 'blalert err';
+    box.innerHTML = bl.error ? `<p><b>Black list:</b> ${escH(bl.error)} No se comprobó.</p>` : '';
+    return;
+  }
+  const hits = scan(bl.entries, allBookings(sources));
+  if (!hits.length) { box.hidden = true; box.innerHTML = ''; return; }
+  const act = hits.filter(h => h.status !== 'cancelled').length;
+  const dmy = iso => iso ? iso.split('-').reverse().join('/') : '—';
+  box.hidden = false; box.className = 'blalert';
+  box.innerHTML = `<h2><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></svg>Black list: ${act ? `${act} reserva${act === 1 ? '' : 's'} a revisar` : 'coincidencias ya canceladas'}</h2>
+    <p>Comprobá que es la misma persona y, si lo es, cancelá la reserva en la OTA y en el PMS.</p>` +
+    hits.map(h => `<div class="blhit${h.status === 'cancelled' ? ' cx' : ''}"><div class="src">${escH(OTA_LABEL[h.ota] || h.ota)}</div>
+      <div class="who"><b>${escH(h.matched)}</b><small>${escH(h.id)}</small></div><span class="lv ${h.level}">${h.level === 'exacta' ? 'coincide' : h.level}</span>
+      <div class="det">En la lista como <b>${escH(h.entry.name)}</b> (agregado ${fmtTs(h.entry.added)}) · llega ${dmy(h.arrival)}${h.departure ? `, sale ${dmy(h.departure)}` : ''} · ${h.status === 'cancelled' ? 'ya cancelada' : (h.pmsStatus ? escH(h.pmsStatus) : 'confirmada')}</div></div>`).join('');
+}
+refreshBL();
+
 const ICON = {
   ok: '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>',
   bad: '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg>'
@@ -101,6 +203,7 @@ function run() {
   const sources = collect();
   const res = compare(sources);
   $('#result').hidden = false;
+  renderAlert(sources);
 
   if (res.date) {
     const fmtD = iso => { const [y, m, d] = iso.split('-'); return { txt: `${d}/${m}/${y}`, wd: new Date(Date.UTC(+y, +m - 1, +d)).toLocaleDateString('es-ES', { weekday: 'long', timeZone: 'UTC' }) }; };

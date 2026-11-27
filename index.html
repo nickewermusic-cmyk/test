@@ -18,7 +18,25 @@
       <p>Comprueba que las reservas de las OTAs están en el PMS. Todo se procesa en este navegador: los archivos no salen del equipo.</p>
     </div>
     <div class="day" id="day" hidden></div>
+    <button class="blbtn" id="blbtn" aria-expanded="false" aria-controls="bl"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></svg>Black list <span id="blcount">…</span></button>
   </header>
+
+  <section class="bl" id="bl" hidden>
+    <div class="blhead">
+      <div>
+        <h2>Black list</h2>
+        <p>Personas que no queremos volver a alojar. La lista es compartida: la ve cualquiera que abra esta app, en cualquier ordenador. Cada vez que cargás reservas, la app las compara con estos nombres aunque vengan con otro orden, abreviados, con erratas o con diminutivos.</p>
+      </div>
+    </div>
+    <form class="bladd" id="bladd" autocomplete="off">
+      <input id="blname" type="text" placeholder="Nombre y apellidos (ej. Juan García López)" maxlength="120" aria-label="Nombre y apellidos">
+      <button class="btn" type="submit">Agregar</button>
+    </form>
+    <p class="blmsg" id="blmsg" aria-live="polite"></p>
+    <input id="blsearch" class="blsearch" type="search" placeholder="Buscar o comprobar un nombre…" aria-label="Buscar en la black list">
+    <ul class="bllist" id="bllist"></ul>
+    <details class="blhist" id="blhist" hidden><summary>Sacados de la lista</summary><ul id="blremoved"></ul></details>
+  </section>
 
   <section class="drop" id="drop" tabindex="0">
     <input type="file" id="file" multiple accept=".xls,.xlsx,.csv,.html,.htm,.txt,.rtf" hidden>
@@ -35,6 +53,7 @@
   <ul class="files" id="files"></ul>
 
   <section id="result" hidden>
+    <div class="blalert" id="blalert" hidden></div>
     <div class="verdict" id="verdict"></div>
     <div class="cards" id="cards"></div>
     <div class="issues" id="issues"></div>

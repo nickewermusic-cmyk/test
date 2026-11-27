@@ -75,7 +75,43 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Helv
 .pv .blank::after { content: "página en blanco (doble cara)"; position: absolute; inset: 0; display: grid; place-items: center; color: #bbb; font: 22px Arial; }
 .measure { position: absolute; left: -10000px; top: 0; }
 
+/* black list */
+.blbtn { display: inline-flex; align-items: center; gap: 7px; margin-left: 18px; flex: none; border: 1px solid var(--ink); background: var(--card); color: var(--ink); border-radius: 999px; padding: 7px 14px; font: 600 13px/1 inherit; font-family: inherit; cursor: pointer; }
+.day:not([hidden]) + .blbtn { margin-left: 18px; }
+.day[hidden] + .blbtn { margin-left: auto; }
+.blbtn:hover, .blbtn[aria-expanded="true"] { background: var(--ink); color: #fff; }
+.blbtn span { font-variant-numeric: tabular-nums; opacity: .75; }
+.bl { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 18px; }
+.bl h2 { margin: 0; font-size: 17px; } .bl .blhead p { margin: 4px 0 0; color: var(--muted); font-size: 13px; max-width: 75ch; }
+.bladd { display: flex; gap: 8px; margin-top: 14px; }
+.bladd input, .blsearch { flex: 1; min-width: 0; font: inherit; border: 1px solid #cfcac2; border-radius: 8px; padding: 9px 12px; background: #fff; }
+.bladd input:focus, .blsearch:focus { outline: 2px solid var(--ink); outline-offset: -1px; border-color: transparent; }
+.blmsg { margin: 6px 2px 0; font-size: 12.5px; min-height: 1em; } .blmsg.ok { color: var(--ok); } .blmsg.err { color: var(--err); } .blmsg.warn { color: var(--warn); }
+.blsearch { width: 100%; margin-top: 10px; }
+.bllist { list-style: none; margin: 10px 0 0; padding: 0; max-height: 320px; overflow: auto; border-top: 1px solid var(--line); }
+.bllist li, .blhist li { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.bllist li b { font-weight: 600; } .bllist li small, .blhist li small { color: var(--muted); margin-left: auto; white-space: nowrap; }
+.bllist li .lv { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--warn); }
+.bllist li button { border: 1px solid var(--line); background: #faf9f7; border-radius: 6px; padding: 4px 10px; font: 12px inherit; font-family: inherit; cursor: pointer; color: var(--muted); }
+.bllist li button:hover { border-color: var(--err); color: var(--err); }
+.bllist .empty { color: var(--muted); justify-content: center; }
+.blhist { margin-top: 12px; font-size: 13px; color: var(--muted); } .blhist summary { cursor: pointer; }
+.blhist ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.blalert { background: #1a1a1a; color: #fff; border-radius: var(--radius); padding: 16px 20px; margin-bottom: 12px; }
+.blalert h2 { margin: 0 0 2px; font-size: 19px; display: flex; align-items: center; gap: 10px; }
+.blalert > p { margin: 0 0 10px; color: #cfcfcf; font-size: 13px; }
+.blalert.err { background: var(--warn-bg); color: var(--warn); } .blalert.err p { color: var(--warn); margin: 0; }
+.blhit { display: grid; grid-template-columns: 100px 1fr auto; gap: 2px 14px; padding: 9px 0; border-top: 1px solid #3a3a3a; font-size: 13.5px; align-items: baseline; }
+.blhit .src { font-weight: 700; font-size: 12.5px; color: #ffb4a8; }
+.blhit .who b { font-weight: 700; } .blhit .who small { color: #aaa; margin-left: 6px; font-variant-numeric: tabular-nums; }
+.blhit .lv { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; padding: 3px 8px; border-radius: 4px; background: #c42b1c; color: #fff; white-space: nowrap; }
+.blhit .lv.probable { background: #d9661f; } .blhit .lv.posible { background: #8a6d1c; }
+.blhit .det { grid-column: 2 / 4; color: #cfcfcf; font-size: 12.5px; }
+.blhit.cx { opacity: .55; }
+
 @media (max-width: 640px) {
+  .blbtn, .day[hidden] + .blbtn, .day:not([hidden]) + .blbtn { margin-left: 0; }
+  .blhit { grid-template-columns: 1fr auto; } .blhit .src { grid-column: 1 / 3; } .blhit .det { grid-column: 1 / 3; }
   .top { flex-wrap: wrap; } .logo { height: 44px; } .day { margin-left: 0; text-align: left; width: 100%; }
   .issue { grid-template-columns: 1fr; } .issue .msg { grid-column: 1; }
 }
